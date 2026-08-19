@@ -1,0 +1,27 @@
+{
+  "name": "conecalc",
+  "version": "1.0.0",
+  "description": "Interactive Cone of Uncertainty calculator — enter your project phase and central estimate and see your true uncertainty range as a live cone using McConnell's published multipliers.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Dukotah",
+  "homepage": "https://dukotah.github.io/conecalc/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Dukotah/conecalc.git"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "cone-of-uncertainty",
+    "software-estimation",
+    "project-estimation",
+    "mcconnell",
+    "agile",
+    "estimation",
+    "confidence-interval",
+    "engineering-management",
+    "project-management"
+  ]
+}

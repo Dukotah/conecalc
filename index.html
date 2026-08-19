@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ConeCalc — Visualize your estimate's true uncertainty range</title>
+    <meta
+      name="description"
+      content="Enter your project phase and central estimate. ConeCalc renders your true uncertainty range as an interactive cone using McConnell's published multipliers, showing how your confidence interval narrows as work progresses."
+    />
+    <link rel="stylesheet" href="styles/main.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 16 L30 4 L30 28 Z' fill='%23f0a500'/%3E%3Cline x1='2' y1='16' x2='30' y2='16' stroke='%23111' stroke-width='2'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <h1>
+          <span class="logo" aria-hidden="true"></span>
+          ConeCalc
+        </h1>
+        <p class="tagline">
+          The Cone of Uncertainty, made interactive. See your estimate's true range and how it
+          narrows as the project progresses.
+        </p>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="panel controls" aria-labelledby="controls-h">
+        <h2 id="controls-h" class="sr-only">Estimate inputs</h2>
+        <div class="field">
+          <label for="estimate">Central estimate</label>
+          <input
+            id="estimate"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            step="any"
+            value="20"
+            autocomplete="off"
+          />
+        </div>
+        <div class="field">
+          <label for="unit">Unit</label>
+          <select id="unit"></select>
+        </div>
+        <div class="field">
+          <label for="phase">Current project phase</label>
+          <select id="phase"></select>
+        </div>
+        <div class="field field-wide">
+          <label for="label">Project label <span class="opt">(optional)</span></label>
+          <input id="label" type="text" maxlength="120" placeholder="e.g. New mobile app" />
+        </div>
+      </section>
+
+      <section class="panel result" aria-live="polite">
+        <div class="result-head">
+          <span id="labelChip" class="chip" hidden></span>
+          <p id="summary" class="summary"></p>
+        </div>
+
+        <div class="outputs">
+          <div class="out out-low">
+            <span class="out-label">Optimistic</span>
+            <span id="outLow" class="out-value">—</span>
+          </div>
+          <div class="out out-center">
+            <span class="out-label">Your estimate</span>
+            <span id="outCenter" class="out-value">—</span>
+          </div>
+          <div class="out out-high">
+            <span class="out-label">Pessimistic</span>
+            <span id="outHigh" class="out-value">—</span>
+          </div>
+        </div>
+        <p class="milestone">Milestone: <span id="outMilestone"></span></p>
+
+        <div id="chart" class="chart"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="table-h">
+        <h2 id="table-h">Range at every phase</h2>
+        <p class="muted">
+          The cone is the same estimate seen through every milestone. Click a row to move the
+          highlight.
+        </p>
+        <div class="table-scroll">
+          <table class="phase-table">
+            <thead>
+              <tr>
+                <th scope="col">Phase</th>
+                <th scope="col">Multiplier</th>
+                <th scope="col" class="num">Optimistic</th>
+                <th scope="col" class="num">Estimate</th>
+                <th scope="col" class="num">Pessimistic</th>
+                <th scope="col" class="num">Span</th>
+              </tr>
+            </thead>
+            <tbody id="phaseTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="share-h">
+        <h2 id="share-h">Share this cone</h2>
+        <p class="muted">This link encodes your inputs, so anyone opening it sees the same cone.</p>
+        <div class="share-row">
+          <input id="shareUrl" type="text" readonly aria-label="Shareable link" />
+          <button id="copyBtn" type="button" class="btn">Copy link</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="ex-h">
+        <h2 id="ex-h">Try an example</h2>
+        <div id="examples" class="examples"></div>
+      </section>
+
+      <section class="panel explainer" aria-labelledby="about-h">
+        <h2 id="about-h">What is the Cone of Uncertainty?</h2>
+        <p>
+          Early in a project you know the least, so any estimate carries a wide range of possible
+          error. As requirements firm up, design settles, and code gets written, that range
+          tightens. Steve McConnell mapped this to specific, repeatable multipliers.
+        </p>
+        <p>
+          The takeaway for stakeholders: a Day-1 number is not a commitment, it is the midpoint of a
+          range that can be off by <strong>4× either way</strong>. Re-estimating at each milestone
+          is how the range shrinks — not by pressuring the team to commit early.
+        </p>
+        <p class="cite">
+          Multipliers from Steve McConnell,
+          <em>Software Estimation: Demystifying the Black Art</em> (Microsoft Press, 2006), Ch. 4.
+          ConeCalc is an independent open-source tool and is not affiliated with McConnell or
+          Construx.
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>
+          ConeCalc — MIT licensed, no tracking, runs entirely in your browser.
+          <a href="https://github.com/Dukotah/conecalc">Source on GitHub</a>
+        </p>
+      </div>
+    </footer>
+
+    <script type="module" src="src/app.js"></script>
+  </body>
+</html>
