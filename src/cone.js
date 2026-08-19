@@ -26,17 +26,31 @@ import { PHASES, getPhase } from './phases.js';
  * @property {boolean} current  true for the currently-selected phase
  */
 
-/** Sanitize an arbitrary value into a finite, non-negative estimate. */
+// Upper bound on a central estimate. Chosen so that even the widest band
+// (×4 at Concept) stays a finite, non-exponential number: 1e15 × 4 = 4e15,
+// well under the 1e21 point where String() switches to exponential and far
+// under Number.MAX_VALUE where multiplication overflows to Infinity. No real
+// project estimate (days/weeks/months/hours/points/dollars) approaches this.
+export const MAX_ESTIMATE = 1e15;
+
+/** Sanitize an arbitrary value into a finite, non-negative, capped estimate. */
 export function normalizeEstimate(value) {
   if (typeof value === 'string') {
     const trimmed = value.replace(/,/g, '').trim();
     if (trimmed === '') return NaN; // an empty field is not an estimate
     const n = Number(trimmed);
-    return Number.isFinite(n) ? (n < 0 ? 0 : n) : NaN;
+    return Number.isFinite(n) ? clampEstimate(n) : NaN;
   }
   const n = Number(value);
   if (!Number.isFinite(n)) return NaN;
-  return n < 0 ? 0 : n;
+  return clampEstimate(n);
+}
+
+/** Clamp a finite number into the valid estimate range [0, MAX_ESTIMATE]. */
+function clampEstimate(n) {
+  if (n < 0) return 0;
+  if (n > MAX_ESTIMATE) return MAX_ESTIMATE;
+  return n;
 }
 
 /**
@@ -61,7 +75,9 @@ export function boundsFor(estimate, phaseOrId) {
  */
 export function buildBands(estimate, currentPhaseId) {
   const e = Number(estimate);
-  const center = Number.isFinite(e) ? e : 0;
+  // Clamp to the valid range so bands stay finite even if a caller passes a
+  // huge or Infinite value that never went through normalizeEstimate.
+  const center = !Number.isFinite(e) ? 0 : e < 0 ? 0 : e > MAX_ESTIMATE ? MAX_ESTIMATE : e;
   return PHASES.map((phase) => {
     const low = center * phase.low;
     const high = center * phase.high;

@@ -71,10 +71,27 @@ export function roundNice(n) {
  */
 export function formatNumber(n) {
   const r = roundNice(n);
-  const [intPart, decPart] = String(Math.abs(r)).split('.');
+  const absStr = plainIntFractionString(Math.abs(r));
+  const [intPart, decPart] = absStr.split('.');
   const withSep = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const sign = r < 0 ? '-' : '';
   return sign + withSep + (decPart ? '.' + decPart : '');
+}
+
+/**
+ * Render a non-negative finite number as a plain decimal string with no
+ * exponential notation. String()/toFixed switch to exponential at magnitudes
+ * >= 1e21, which the thousands-separator regex cannot parse; BigInt on the
+ * integer part sidesteps that entirely.
+ * @param {number} abs a non-negative number
+ * @returns {string}
+ */
+function plainIntFractionString(abs) {
+  const s = String(abs);
+  if (!s.includes('e') && !s.includes('E')) return s;
+  // Exponential form: reconstruct via BigInt of the (integer) value. Rounding
+  // in roundNice already made large values integers, so no fraction is lost.
+  return BigInt(Math.round(abs)).toString();
 }
 
 /**
