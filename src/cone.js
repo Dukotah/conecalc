@@ -4,7 +4,7 @@
 // true-outcome range. Also builds the full data series needed to render the
 // cone as an SVG: one band per phase across the whole lifecycle.
 
-import { PHASES, getPhase } from './phases.js';
+import { PHASES, getPhase, buildPhases } from './phases.js';
 
 /**
  * @typedef {import('./phases.js').Phase} Phase
@@ -71,14 +71,17 @@ export function boundsFor(estimate, phaseOrId) {
  * Build the full band series: one entry per phase, in lifecycle order.
  * @param {number} estimate
  * @param {string} currentPhaseId
+ * @param {number[]} [highMults] optional custom high multipliers, one per phase
+ *   in lifecycle order; omit for McConnell's published defaults.
  * @returns {Band[]}
  */
-export function buildBands(estimate, currentPhaseId) {
+export function buildBands(estimate, currentPhaseId, highMults) {
   const e = Number(estimate);
   // Clamp to the valid range so bands stay finite even if a caller passes a
   // huge or Infinite value that never went through normalizeEstimate.
   const center = !Number.isFinite(e) ? 0 : e < 0 ? 0 : e > MAX_ESTIMATE ? MAX_ESTIMATE : e;
-  return PHASES.map((phase) => {
+  const phases = highMults ? buildPhases(highMults) : PHASES;
+  return phases.map((phase) => {
     const low = center * phase.low;
     const high = center * phase.high;
     return {
@@ -110,41 +113,99 @@ export function buildBands(estimate, currentPhaseId) {
  * latest; y=0 is the top (most pessimistic), y=1 the bottom (most optimistic).
  * The caller maps these onto whatever pixel viewbox it likes.
  *
+ * An optional `overlay` (an earlier {estimate, phase} the user recorded before)
+ * is projected onto the *same* vertical axis so the two are directly comparable
+ * — "where you were vs where you are". Its bounds are expressed as ratios to the
+ * current central estimate, so a bigger/older number sits higher and a wider
+ * old phase spans further, exactly telling the re-estimation story.
+ *
  * @param {number} estimate
  * @param {string} currentPhaseId
+ * @param {number[]} [highMults]
+ * @param {{estimate:number, phase:string}|null} [overlay]
  * @returns {{
  *   bands: Band[],
  *   points: {x:number, low:number, high:number, center:number}[],
  *   maxRatio: number,
- *   centerY: number
+ *   centerY: number,
+ *   overlay: null | {x:number, low:number, high:number, center:number, band:Band}
  * }}
  */
-export function buildGeometry(estimate, currentPhaseId) {
-  const bands = buildBands(estimate, currentPhaseId);
-  // The widest ratio drives the vertical scale (the Concept phase, ×4/÷4 = 16).
-  const maxRatio = bands.reduce((m, b) => (Number.isFinite(b.ratio) && b.ratio > m ? b.ratio : m), 1);
+export function buildGeometry(estimate, currentPhaseId, highMults, overlay) {
+  const bands = buildBands(estimate, currentPhaseId, highMults);
+  const center = bands.length ? bands[0].center : 0;
+
+  // Collect every ratio that must fit on the axis: the phase bands themselves,
+  // plus (if an overlay is present) the overlay's bounds relative to the current
+  // center so an older/bigger estimate still lands inside the drawn viewport.
+  const overlayBand = normalizeOverlay(overlay, highMults);
+  let maxRatio = bands.reduce((m, b) => (Number.isFinite(b.ratio) && b.ratio > m ? b.ratio : m), 1);
+  if (overlayBand && center > 0) {
+    // How far, as a factor, the overlay's extremes sit from the current center.
+    const factors = [overlayBand.high / center, overlayBand.low / center].filter(
+      (f) => Number.isFinite(f) && f > 0,
+    );
+    for (const f of factors) {
+      const away = f >= 1 ? f * f : 1 / (f * f); // square so it's a full ×N/÷N span
+      if (Number.isFinite(away) && away > maxRatio) maxRatio = away;
+    }
+  }
+
   // Half the log-span, so the centre line sits exactly in the middle.
   const halfSpan = Math.log(Math.sqrt(maxRatio)) || 1;
   const centerY = 0.5;
 
+  // Map a value's ratio-to-center onto the y axis. ratio=1 → centerY.
+  const ratioToY = (ratio) => {
+    if (!Number.isFinite(ratio) || ratio <= 0) return centerY;
+    const off = Math.log(ratio) / (2 * halfSpan);
+    return centerY - off; // larger ratio (pessimistic) => toward top (smaller y)
+  };
+
   const n = bands.length;
   const points = bands.map((b, i) => {
     const x = n === 1 ? 0 : i / (n - 1);
-    // Map a multiplier m to a y offset: y=centerY when m=1.
-    const toY = (mult) => {
-      const off = Math.log(mult) / (2 * halfSpan); // in [-0.5, 0.5] at the widest
-      // high multiplier (>1) => pessimistic => toward top (y smaller).
-      return centerY - off;
-    };
     return {
       x,
-      low: toY(b.lowMult), // optimistic bound sits low on screen (larger y)
-      high: toY(b.highMult), // pessimistic bound sits high on screen (smaller y)
+      low: ratioToY(b.lowMult), // optimistic bound sits low on screen (larger y)
+      high: ratioToY(b.highMult), // pessimistic bound sits high on screen (smaller y)
       center: centerY,
     };
   });
 
-  return { bands, points, maxRatio, centerY };
+  let overlayOut = null;
+  if (overlayBand && center > 0) {
+    const oi = bands.findIndex((b) => b.phaseId === overlayBand.phaseId);
+    const x = oi >= 0 && n > 1 ? oi / (n - 1) : 0;
+    overlayOut = {
+      x,
+      low: ratioToY(overlayBand.low / center),
+      high: ratioToY(overlayBand.high / center),
+      center: ratioToY(overlayBand.center / center),
+      band: overlayBand,
+    };
+  }
+
+  return { bands, points, maxRatio, centerY, overlay: overlayOut };
+}
+
+/**
+ * Resolve an overlay descriptor into a full Band (or null). Uses the same
+ * custom-multiplier calibration as the main cone so the comparison is apples to
+ * apples. Silently returns null for missing/invalid input — the overlay is
+ * always optional and must never break the primary render.
+ * @param {{estimate:number, phase:string}|null|undefined} overlay
+ * @param {number[]} [highMults]
+ * @returns {Band|null}
+ */
+export function normalizeOverlay(overlay, highMults) {
+  if (!overlay || typeof overlay !== 'object') return null;
+  const est = normalizeEstimate(overlay.estimate);
+  if (!Number.isFinite(est) || est <= 0) return null;
+  const phase = getPhase(overlay.phase);
+  if (!phase) return null;
+  const bands = buildBands(est, overlay.phase, highMults);
+  return bands.find((b) => b.phaseId === overlay.phase) || null;
 }
 
 /**
@@ -155,7 +216,7 @@ export function buildGeometry(estimate, currentPhaseId) {
  * @param {string} currentPhaseId
  * @returns {Band|null}
  */
-export function currentBand(estimate, currentPhaseId) {
-  const bands = buildBands(estimate, currentPhaseId);
+export function currentBand(estimate, currentPhaseId, highMults) {
+  const bands = buildBands(estimate, currentPhaseId, highMults);
   return bands.find((b) => b.current) || null;
 }

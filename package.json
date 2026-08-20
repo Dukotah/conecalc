@@ -1,6 +1,6 @@
 {
   "name": "conecalc",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Interactive Cone of Uncertainty calculator — enter your project phase and central estimate and see your true uncertainty range as a live cone using McConnell's published multipliers.",
   "type": "module",
   "license": "MIT",

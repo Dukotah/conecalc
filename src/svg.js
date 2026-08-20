@@ -7,6 +7,7 @@
 import { buildGeometry } from './cone.js';
 import { formatWithUnit, roundNice } from './units.js';
 import { getUnit } from './units.js';
+import { confidenceForRatio, confidenceSentence } from './confidence.js';
 
 /** Escape the few characters that matter inside SVG/XML text nodes. */
 export function escapeXml(s) {
@@ -33,12 +34,14 @@ const DEFAULTS = {
  * @param {string} phaseId  the currently-selected phase
  * @param {string} unitId
  * @param {object} [opts]
+ * @param {number[]} [opts.highMults] custom high multipliers (per phase)
+ * @param {{estimate:number,phase:string}} [opts.overlay] an earlier estimate
  * @returns {string} SVG markup
  */
 export function buildConeSVG(estimate, phaseId, unitId, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
   const unit = getUnit(unitId);
-  const { bands, points } = buildGeometry(estimate, phaseId);
+  const { bands, points, overlay } = buildGeometry(estimate, phaseId, o.highMults, o.overlay);
 
   const plotW = o.width - o.padLeft - o.padRight;
   const plotH = o.height - o.padTop - o.padBottom;
@@ -92,6 +95,30 @@ export function buildConeSVG(estimate, phaseId, unitId, opts = {}) {
     yTick(curPt.low, cur.low, 'tick-low'),
   ].join('\n    ');
 
+  // Optional overlay: an earlier, usually wider estimate the user recorded
+  // before. Drawn as a translucent marker + delta line to the current center so
+  // the "where you were → where you are" narrowing is visible at a glance.
+  let overlayMarkup = '';
+  if (overlay) {
+    const ox = px(overlay.x);
+    const oHigh = py(overlay.high);
+    const oLow = py(overlay.low);
+    const oCenter = py(overlay.center);
+    overlayMarkup =
+      `<g class="overlay-group">` +
+      `<line x1="${ox.toFixed(1)}" y1="${oHigh.toFixed(1)}" x2="${ox.toFixed(1)}" y2="${oLow.toFixed(
+        1,
+      )}" class="overlay-marker" />` +
+      `<line x1="${ox.toFixed(1)}" y1="${oCenter.toFixed(1)}" x2="${curX.toFixed(
+        1,
+      )}" y2="${py(curPt.center).toFixed(1)}" class="overlay-delta" />` +
+      `<circle cx="${ox.toFixed(1)}" cy="${oCenter.toFixed(1)}" r="4" class="overlay-dot" />` +
+      `<text x="${ox.toFixed(1)}" y="${(oHigh - 8).toFixed(
+        1,
+      )}" text-anchor="middle" class="overlay-label">then</text>` +
+      `</g>`;
+  }
+
   return `<svg viewBox="0 0 ${o.width} ${o.height}" width="100%" role="img" aria-label="Cone of uncertainty chart" class="cone-svg" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="coneFill" x1="0" y1="0" x2="1" y2="0">
@@ -109,6 +136,7 @@ export function buildConeSVG(estimate, phaseId, unitId, opts = {}) {
   )}" y2="${curLowY.toFixed(1)}" class="current-marker" />
   <circle cx="${curX.toFixed(1)}" cy="${curHighY.toFixed(1)}" r="4" class="dot dot-high" />
   <circle cx="${curX.toFixed(1)}" cy="${curLowY.toFixed(1)}" r="4" class="dot dot-low" />
+  ${overlayMarkup}
   <g class="x-axis">
     ${xLabels}
   </g>
@@ -130,4 +158,37 @@ export function bandSentence(band, unitId) {
   const hi = formatWithUnit(band.high, unit);
   const ratio = Number.isFinite(band.ratio) ? roundNice(band.ratio) : '∞';
   return `At ${band.phaseName}, a ${est} estimate spans ${lo} to ${hi} (${ratio}× either way).`;
+}
+
+/**
+ * A probability-framed restatement of the current band that stakeholders can
+ * act on, e.g. "At Design Complete, ~90% of comparable projects land between
+ * 30 weeks and 45 weeks — that leaves about 1 in 10 outside it."
+ *
+ * See confidence.js for the honesty caveat: McConnell's cone is a range of
+ * observed estimation error, framed here as informal confidence, not a formal
+ * statistical CI.
+ * @param {import('./cone.js').Band} band
+ * @param {string} unitId
+ * @returns {string}
+ */
+export function confidenceBandSentence(band, unitId) {
+  if (!band) return '';
+  const unit = getUnit(unitId);
+  return confidenceSentence({
+    phaseName: band.phaseName,
+    lowText: formatWithUnit(band.low, unit),
+    highText: formatWithUnit(band.high, unit),
+    ratio: band.ratio,
+  });
+}
+
+/**
+ * The coarse confidence label ("~90%") for a band — handy for chips/annotations.
+ * @param {import('./cone.js').Band} band
+ * @returns {string}
+ */
+export function bandConfidenceLabel(band) {
+  if (!band) return '';
+  return confidenceForRatio(band.ratio).band;
 }

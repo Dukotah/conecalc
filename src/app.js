@@ -2,12 +2,13 @@
 // User input (the label) is only ever inserted via textContent or the XML
 // escaper in svg.js, so there is no XSS surface.
 
-import { PHASES, getPhase } from './phases.js';
+import { PHASES, getPhase, DEFAULT_HIGH_MULTS, normalizeHighMult, isCustomMults } from './phases.js';
 import { UNITS, getUnit } from './units.js';
 import { buildBands, currentBand, normalizeEstimate } from './cone.js';
 import { formatWithUnit, roundNice } from './units.js';
-import { buildConeSVG, bandSentence } from './svg.js';
+import { buildConeSVG, bandSentence, confidenceBandSentence } from './svg.js';
 import { encodeState, decodeState, defaultState } from './share.js';
+import { downloadPNG, downloadSVG, copyPNGToClipboard } from './export.js';
 import { EXAMPLES } from '../data/examples.js';
 
 const $ = (id) => document.getElementById(id);
@@ -38,6 +39,44 @@ function fillUnitSelect() {
   }
 }
 
+function fillPriorPhaseSelect() {
+  const sel = $('priorPhase');
+  if (!sel) return;
+  sel.textContent = '';
+  for (const p of PHASES) {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.name;
+    sel.appendChild(opt);
+  }
+}
+
+// One number input per phase for the team-calibrated pessimistic multiplier.
+function fillMultGrid() {
+  const grid = $('multGrid');
+  if (!grid) return;
+  grid.textContent = '';
+  for (let i = 0; i < PHASES.length; i++) {
+    const p = PHASES[i];
+    const field = document.createElement('div');
+    field.className = 'mult-field';
+    const label = document.createElement('label');
+    const inputId = 'mult-' + p.id;
+    label.setAttribute('for', inputId);
+    label.textContent = p.name + ' (×high)';
+    const input = document.createElement('input');
+    input.id = inputId;
+    input.type = 'number';
+    input.min = '1.01';
+    input.step = 'any';
+    input.dataset.phaseIndex = String(i);
+    input.value = String(DEFAULT_HIGH_MULTS[i]);
+    field.appendChild(label);
+    field.appendChild(input);
+    grid.appendChild(field);
+  }
+}
+
 function round(n) {
   return roundNice(n);
 }
@@ -49,6 +88,38 @@ function readForm() {
   state.unit = $('unit').value;
   state.phase = $('phase').value;
   state.label = $('label').value;
+  readMults();
+  readPrior();
+}
+
+// Read the custom-multiplier inputs into state.mults, or null when they equal
+// the defaults (keeps the share link and render on the fast/default path).
+function readMults() {
+  const grid = $('multGrid');
+  if (!grid) return;
+  const inputs = grid.querySelectorAll('input[data-phase-index]');
+  if (!inputs.length) return;
+  const mults = DEFAULT_HIGH_MULTS.slice();
+  inputs.forEach((inp) => {
+    const i = Number(inp.dataset.phaseIndex);
+    if (Number.isInteger(i) && i >= 0 && i < mults.length) {
+      const raw = inp.value.trim();
+      mults[i] = raw === '' ? DEFAULT_HIGH_MULTS[i] : normalizeHighMult(raw, DEFAULT_HIGH_MULTS[i]);
+    }
+  });
+  state.mults = isCustomMults(mults) ? mults : null;
+}
+
+function readPrior() {
+  const estEl = $('priorEstimate');
+  const phEl = $('priorPhase');
+  if (!estEl || !phEl) return;
+  const pe = normalizeEstimate(estEl.value);
+  if (Number.isFinite(pe) && pe > 0) {
+    state.prior = { estimate: pe, phase: phEl.value };
+  } else {
+    state.prior = null;
+  }
 }
 
 function writeForm() {
@@ -56,19 +127,54 @@ function writeForm() {
   $('unit').value = state.unit;
   $('phase').value = state.phase;
   $('label').value = state.label;
+  writeMults();
+  writePrior();
+}
+
+function writeMults() {
+  const grid = $('multGrid');
+  if (!grid) return;
+  const inputs = grid.querySelectorAll('input[data-phase-index]');
+  inputs.forEach((inp) => {
+    const i = Number(inp.dataset.phaseIndex);
+    const val = state.mults && Number.isFinite(state.mults[i]) ? state.mults[i] : DEFAULT_HIGH_MULTS[i];
+    inp.value = String(roundNice(val));
+  });
+}
+
+function writePrior() {
+  const estEl = $('priorEstimate');
+  const phEl = $('priorPhase');
+  if (!estEl || !phEl) return;
+  if (state.prior && Number.isFinite(state.prior.estimate)) {
+    estEl.value = state.prior.estimate;
+    phEl.value = state.prior.phase;
+  } else {
+    estEl.value = '';
+    phEl.value = state.phase;
+  }
 }
 
 // ── Render ───────────────────────────────────────────────────────────────────
 function render() {
   const unit = getUnit(state.unit);
   const phase = getPhase(state.phase);
+  const mults = state.mults || undefined;
+  const overlay = state.prior || undefined;
 
   // Chart.
-  $('chart').innerHTML = buildConeSVG(state.estimate, state.phase, state.unit);
+  $('chart').innerHTML = buildConeSVG(state.estimate, state.phase, state.unit, {
+    highMults: mults,
+    overlay,
+  });
 
   // Headline sentence.
-  const band = currentBand(state.estimate, state.phase);
+  const band = currentBand(state.estimate, state.phase, mults);
   $('summary').textContent = band ? bandSentence(band, state.unit) : '';
+
+  // Probability-framed restatement (confidence language).
+  const confEl = $('confidence');
+  if (confEl) confEl.textContent = band ? confidenceBandSentence(band, state.unit) : '';
 
   // Label chip.
   const chip = $('labelChip');
@@ -98,7 +204,7 @@ function render() {
 
 function renderTable() {
   const unit = getUnit(state.unit);
-  const bands = buildBands(state.estimate, state.phase);
+  const bands = buildBands(state.estimate, state.phase, state.mults || undefined);
   const tbody = $('phaseTableBody');
   tbody.textContent = '';
   for (const b of bands) {
@@ -186,18 +292,96 @@ function flash(id, text) {
   }, 1400);
 }
 
+// ── Image export ─────────────────────────────────────────────────────────────
+// Rebuild the SVG standalone from current state each time so the exported file
+// matches exactly what's on screen (including overlay + custom bands).
+function currentSVG() {
+  return buildConeSVG(state.estimate, state.phase, state.unit, {
+    highMults: state.mults || undefined,
+    overlay: state.prior || undefined,
+  });
+}
+
+function wireExport() {
+  const svg = () => currentSVG();
+  const label = () => state.label;
+
+  $('dlSvgBtn').addEventListener('click', () => {
+    try {
+      downloadSVG(svg(), label());
+      flash('dlSvgBtn', 'Saved!');
+    } catch {
+      flash('dlSvgBtn', 'Failed');
+    }
+  });
+
+  $('dlPngBtn').addEventListener('click', async () => {
+    try {
+      await downloadPNG(svg(), label());
+      flash('dlPngBtn', 'Saved!');
+    } catch {
+      flash('dlPngBtn', 'Failed');
+    }
+  });
+
+  $('copyImgBtn').addEventListener('click', async () => {
+    try {
+      const how = await copyPNGToClipboard(svg(), label());
+      flash('copyImgBtn', how === 'copied' ? 'Copied!' : 'Downloaded');
+    } catch {
+      flash('copyImgBtn', 'Failed');
+    }
+  });
+}
+
+function wireAdvanced() {
+  const grid = $('multGrid');
+  if (grid) {
+    grid.addEventListener('input', () => {
+      readForm();
+      render();
+    });
+  }
+  const reset = $('resetMults');
+  if (reset) {
+    reset.addEventListener('click', () => {
+      state.mults = null;
+      writeMults();
+      render();
+    });
+  }
+  for (const id of ['priorEstimate', 'priorPhase']) {
+    const el = $(id);
+    if (!el) continue;
+    const ev = id === 'priorEstimate' ? 'input' : 'change';
+    el.addEventListener(ev, () => {
+      readForm();
+      render();
+    });
+  }
+}
+
 // ── Boot ─────────────────────────────────────────────────────────────────────
 function boot() {
   fillPhaseSelect();
   fillUnitSelect();
+  fillPriorPhaseSelect();
+  fillMultGrid();
   renderExamples();
   wireCopy();
+  wireExport();
+  wireAdvanced();
 
   // Hydrate from URL if present.
   if (location.hash.length > 1) {
     state = decodeState(location.hash);
   }
   writeForm();
+
+  // Auto-open the advanced panel when the shared link carried advanced state,
+  // so the recipient immediately sees the overlay / calibrated bands controls.
+  const adv = document.querySelector('.advanced');
+  if (adv && (state.mults || state.prior)) adv.open = true;
 
   for (const id of ['estimate', 'unit', 'phase', 'label']) {
     const ev = id === 'estimate' || id === 'label' ? 'input' : 'change';

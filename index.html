@@ -8,6 +8,30 @@
       name="description"
       content="Enter your project phase and central estimate. ConeCalc renders your true uncertainty range as an interactive cone using McConnell's published multipliers, showing how your confidence interval narrows as work progresses."
     />
+
+    <!-- Open Graph / Twitter card: a static cone preview so pasted links
+         self-advertise in Slack/HN/Twitter instead of rendering as bare text.
+         GitHub Pages is static, so this is a single representative og.png. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ConeCalc" />
+    <meta property="og:title" content="ConeCalc — visualize your estimate's true uncertainty range" />
+    <meta
+      property="og:description"
+      content="An interactive Cone of Uncertainty: enter a phase + estimate and see the real high/low range from McConnell's published multipliers, with confidence framing and one-click image export."
+    />
+    <meta property="og:url" content="https://dukotah.github.io/conecalc/" />
+    <meta property="og:image" content="https://dukotah.github.io/conecalc/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A cone-of-uncertainty chart narrowing from concept to code complete." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ConeCalc — the Cone of Uncertainty, made interactive" />
+    <meta
+      name="twitter:description"
+      content="Enter a phase + estimate, get the true high/low range with confidence framing, and export a paste-anywhere image."
+    />
+    <meta name="twitter:image" content="https://dukotah.github.io/conecalc/og.png" />
+
     <link rel="stylesheet" href="styles/main.css" />
     <link
       rel="icon"
@@ -55,6 +79,42 @@
           <label for="label">Project label <span class="opt">(optional)</span></label>
           <input id="label" type="text" maxlength="120" placeholder="e.g. New mobile app" />
         </div>
+
+        <details class="advanced field-wide">
+          <summary>Advanced: your own re-estimate + team-calibrated bands</summary>
+
+          <p class="muted">
+            <strong>Where you were vs where you are.</strong> Add the earlier, wider estimate you
+            gave at a prior phase and ConeCalc overlays it on the same cone so you can show the
+            range tightening as you re-estimated.
+          </p>
+          <div class="prior-grid">
+            <div class="field">
+              <label for="priorEstimate">Earlier estimate <span class="opt">(optional)</span></label>
+              <input
+                id="priorEstimate"
+                type="number"
+                inputmode="decimal"
+                min="0"
+                step="any"
+                placeholder="e.g. 12"
+                autocomplete="off"
+              />
+            </div>
+            <div class="field">
+              <label for="priorPhase">Earlier phase</label>
+              <select id="priorPhase"></select>
+            </div>
+          </div>
+
+          <p class="muted">
+            <strong>Team-calibrated multipliers.</strong> Defaults are McConnell's published
+            pessimistic bands. If your team's historical accuracy differs, override the ×high band
+            per phase (the ÷low is kept as its reciprocal to stay symmetric).
+            <button id="resetMults" type="button" class="reset-link">Reset to McConnell defaults</button>
+          </p>
+          <div id="multGrid" class="mult-grid"></div>
+        </details>
       </section>
 
       <section class="panel result" aria-live="polite">
@@ -62,6 +122,7 @@
           <span id="labelChip" class="chip" hidden></span>
           <p id="summary" class="summary"></p>
         </div>
+        <p id="confidence" class="confidence"></p>
 
         <div class="outputs">
           <div class="out out-low">
@@ -80,6 +141,17 @@
         <p class="milestone">Milestone: <span id="outMilestone"></span></p>
 
         <div id="chart" class="chart"></div>
+
+        <p class="conf-note">
+          "Comparable projects" framing interprets McConnell's observed error range as informal
+          confidence; it is a communication aid, not a formal statistical interval.
+        </p>
+
+        <div class="export-row">
+          <button id="dlPngBtn" type="button" class="btn">Download PNG</button>
+          <button id="dlSvgBtn" type="button" class="btn btn-ghost">Download SVG</button>
+          <button id="copyImgBtn" type="button" class="btn btn-ghost">Copy image</button>
+        </div>
       </section>
 
       <section class="panel" aria-labelledby="table-h">

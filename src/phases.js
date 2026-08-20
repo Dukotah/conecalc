@@ -100,3 +100,72 @@ export function getPhase(id) {
 export function isPhaseId(id) {
   return Object.prototype.hasOwnProperty.call(PHASE_BY_ID, id);
 }
+
+// ── Custom / team-calibrated multipliers ─────────────────────────────────────
+//
+// The default bands above are McConnell's published symmetric figures. Teams
+// whose historical accuracy differs (an agile shop that re-forecasts weekly, or
+// a research group whose concept-stage guesses are wilder than 4×) can override
+// the *pessimistic* high multiplier per phase. We keep the low multiplier the
+// reciprocal of the high so the cone stays visually symmetric on the log axis,
+// exactly like McConnell's own figure — this also means one number per phase is
+// enough to describe a team's calibration.
+
+/** Guardrail bounds on a custom high multiplier. */
+export const MIN_HIGH_MULT = 1.01;
+export const MAX_HIGH_MULT = 20;
+
+/** The default high multipliers, in lifecycle order — the calibration baseline. */
+export const DEFAULT_HIGH_MULTS = PHASES.map((p) => p.high);
+
+/**
+ * Sanitize one high multiplier into the valid, finite range. Non-finite or
+ * out-of-range inputs clamp toward the nearest valid bound (never NaN/Infinity),
+ * mirroring the defensive posture in cone.js.
+ * @param {*} value
+ * @param {number} fallback default to use when the value is unusable
+ * @returns {number}
+ */
+export function normalizeHighMult(value, fallback) {
+  const base = Number.isFinite(fallback) ? fallback : 2;
+  // An empty / missing slot means "keep the default", not "0".
+  if (value === '' || value === null || value === undefined) return base;
+  if (typeof value === 'string' && value.trim() === '') return base;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return base;
+  if (n < MIN_HIGH_MULT) return MIN_HIGH_MULT;
+  if (n > MAX_HIGH_MULT) return MAX_HIGH_MULT;
+  return n;
+}
+
+/**
+ * Build a phase set from an array of custom high multipliers (one per phase, in
+ * lifecycle order). Missing/short arrays fall back to the McConnell default for
+ * that phase. The returned phases are shaped exactly like the built-ins so every
+ * downstream consumer (cone.js, svg.js) works unchanged.
+ *
+ * @param {number[]|null|undefined} highMults
+ * @returns {Phase[]}
+ */
+export function buildPhases(highMults) {
+  if (!Array.isArray(highMults)) return PHASES;
+  return PHASES.map((p, i) => {
+    const high = normalizeHighMult(highMults[i], p.high);
+    return { ...p, high, low: 1 / high };
+  });
+}
+
+/**
+ * True when a custom-multiplier array is meaningfully different from the
+ * published defaults (used to decide whether to encode it into the share link).
+ * Tolerates tiny floating-point noise.
+ * @param {number[]|null|undefined} highMults
+ * @returns {boolean}
+ */
+export function isCustomMults(highMults) {
+  if (!Array.isArray(highMults)) return false;
+  return DEFAULT_HIGH_MULTS.some((def, i) => {
+    const v = normalizeHighMult(highMults[i], def);
+    return Math.abs(v - def) > 1e-9;
+  });
+}

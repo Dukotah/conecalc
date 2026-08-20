@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg viewBox="0 0 720 420" width="100%" role="img" aria-label="Cone of uncertainty chart" class="cone-svg" xmlns="http://www.w3.org/2000/svg">
+  <rect x="0" y="0" width="720" height="420" fill="#0f1115" />
+  <defs>
+    <linearGradient id="coneFill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f0a500" stop-opacity="0.30" />
+      <stop offset="1" stop-color="#2b8a3e" stop-opacity="0.30" />
+    </linearGradient>
+  </defs>
+  <style>
+    .cone-band { }
+    .center-line { stroke: #e8eaed; stroke-width: 2; stroke-dasharray: 6 5; fill: none; }
+    .current-marker { stroke: #f0a500; stroke-width: 2; }
+    .dot-high { fill: #f0a500; }
+    .dot-low { fill: #2b8a3e; }
+    .grid { stroke: #2a2f3a; stroke-width: 1; }
+    .tick-center .grid { stroke: #9aa1ac; stroke-dasharray: 2 3; }
+    .ytick { fill: #9aa1ac; font-size: 12px; font-family: system-ui, sans-serif; }
+    .axis-label { fill: #9aa1ac; font-size: 11px; font-family: system-ui, sans-serif; }
+    .axis-label.current { fill: #f0a500; font-weight: 700; }
+    .overlay-marker { stroke: #9aa1ac; stroke-width: 2; stroke-dasharray: 3 3; }
+    .overlay-delta { stroke: #9aa1ac; stroke-width: 1.5; stroke-dasharray: 1 4; }
+    .overlay-dot { fill: #9aa1ac; }
+    .overlay-label { fill: #9aa1ac; font-size: 10px; font-family: system-ui, sans-serif; }
+  </style>
+  <g class="grid-group">
+    <g class="tick-high"><line x1="64" y1="152.6" x2="696.0" y2="152.6" class="grid" /><text x="56.0" y="156.6" text-anchor="end" class="ytick">30 weeks</text></g>
+    <g class="tick-center"><line x1="64" y1="196.0" x2="696.0" y2="196.0" class="grid" /><text x="56.0" y="200.0" text-anchor="end" class="ytick">20 weeks</text></g>
+    <g class="tick-low"><line x1="64" y1="238.9" x2="696.0" y2="238.9" class="grid" /><text x="56.0" y="242.9" text-anchor="end" class="ytick">13.4 weeks</text></g>
+  </g>
+  <polygon points="64.0,47.5 222.0,121.8 380.0,152.6 538.0,172.1 696.0,185.8 696.0,207.3 538.0,219.9 380.0,238.9 222.0,270.2 64.0,344.5" fill="url(#coneFill)" stroke="none" class="cone-band" />
+  <path d="M 64.0 196.0 L 222.0 196.0 L 380.0 196.0 L 538.0 196.0 L 696.0 196.0" class="center-line" fill="none" />
+  <line x1="380.0" y1="152.6" x2="380.0" y2="238.9" class="current-marker" />
+  <circle cx="380.0" cy="152.6" r="4" class="dot dot-high" />
+  <circle cx="380.0" cy="238.9" r="4" class="dot dot-low" />
+  <g class="overlay-group"><line x1="64.0" y1="28.0" x2="64.0" y2="324.9" class="overlay-marker" /><line x1="64.0" y1="176.5" x2="380.0" y2="196.0" class="overlay-delta" /><circle cx="64.0" cy="176.5" r="4" class="overlay-dot" /><text x="64.0" y="20.0" text-anchor="middle" class="overlay-label">then</text></g>
+  <g class="x-axis">
+    <text x="64.0" y="384.0" text-anchor="middle" class="axis-label">Initial Concept</text>
+    <text x="222.0" y="384.0" text-anchor="middle" class="axis-label">Requirements Complete</text>
+    <text x="380.0" y="384.0" text-anchor="middle" class="axis-label current">Design Complete</text>
+    <text x="538.0" y="384.0" text-anchor="middle" class="axis-label">Beta</text>
+    <text x="696.0" y="384.0" text-anchor="middle" class="axis-label">Code Complete</text>
+  </g>
+</svg>
